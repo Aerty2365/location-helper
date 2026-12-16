@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#1769d2">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="定位助手">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>定位管理助手</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    :root{color-scheme:light;--blue:#1769d2;--ink:#162238;--muted:#758298;--line:#e6ebf2;--bg:#f3f6fb}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+    header{background:linear-gradient(135deg,#1769d2,#0b55b6);color:#fff;padding:22px 18px 20px;padding-top:calc(22px + env(safe-area-inset-top));font-size:22px;font-weight:750}
+    header small{display:block;font-size:12px;font-weight:450;opacity:.9;margin-top:6px}
+    main{max-width:720px;margin:auto;padding:14px}.card{background:white;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 3px 14px #102b5010;border:1px solid #edf0f5}
+    h2{font-size:16px;margin:0 0 12px}.muted{color:var(--muted);font-size:12px;line-height:1.65}.info{background:#f0f6ff;border:1px solid #e0edff;border-radius:11px;padding:12px;font-size:13px;line-height:1.8;overflow-wrap:anywhere}
+    .actions{display:flex;gap:9px;margin-top:11px;flex-wrap:wrap}.actions button{flex:1;min-width:110px}button{appearance:none;border:0;border-radius:10px;padding:12px 13px;background:var(--blue);color:white;font-size:14px;font-weight:650;cursor:pointer}button.secondary{background:#eaf2ff;color:#155bb5}button.danger{background:#fff0f0;color:#b42318}button:disabled{opacity:.5}
+    input{width:100%;padding:12px;border:1px solid #dce3ed;border-radius:10px;background:#fff;font-size:16px;margin:6px 0 12px;color:var(--ink)}label{font-size:12px;color:#66758b}#map{height:300px;width:100%;border-radius:12px;overflow:hidden;z-index:1}.row{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:11px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}.row-main{min-width:0;flex:1}.row-title{font-size:14px;font-weight:650;overflow-wrap:anywhere}.row-sub{font-size:11px;color:var(--muted);margin-top:4px}.row-actions{display:flex;gap:5px}.row-actions button{padding:8px 10px;font-size:12px}.notice{font-size:12px;color:#53647b;line-height:1.7}.status{font-size:12px;color:#177245;margin-top:8px}footer{text-align:center;padding:12px 18px 25px;color:#8490a2;font-size:11px}
+  </style>
+</head>
+<body>
+<header>📍 定位管理助手<small>真实 GPS · 地图选点 · 坐标管理</small></header>
+<main>
+  <section class="card">
+    <h2>我的真实位置</h2>
+    <div id="current" class="info" aria-live="polite">尚未获取手机定位。请点击下方按钮并允许 Safari 使用位置信息。</div>
+    <div class="actions"><button id="gpsBtn">获取当前位置</button></div>
+  </section>
+  <section class="card">
+    <h2>地图选择地点</h2>
+    <div id="map" role="application" aria-label="地点选择地图"></div>
+    <p class="muted">点击地图选择目标坐标。地图需要联网加载。</p>
+    <div id="target" class="info">尚未选择目标地点。</div>
+  </section>
+  <section class="card">
+    <h2>手动输入坐标</h2>
+    <label for="lat">纬度（-90 至 90）</label><input id="lat" type="number" inputmode="decimal" step="any" placeholder="例如 3.139000">
+    <label for="lng">经度（-180 至 180）</label><input id="lng" type="number" inputmode="decimal" step="any" placeholder="例如 101.686900">
+    <div class="actions"><button id="applyBtn">应用坐标</button><button id="distanceBtn" class="secondary">计算距离</button></div>
+  </section>
+  <section class="card">
+    <h2>位置距离</h2><div id="distance" class="info">获取真实位置并选择目标地点后，可计算两地直线距离。</div>
+  </section>
+  <section class="card">
+    <h2>常用地点</h2>
+    <label for="placeName">地点名称</label><input id="placeName" maxlength="50" placeholder="例如：公司、家、常去地点">
+    <button id="saveBtn" style="width:100%">保存当前目标地点</button>
+    <div id="saved" style="margin-top:8px"></div>
+  </section>
+  <section class="card">
+    <h2>定位测试记录</h2><div id="logs" class="muted">暂无记录</div>
+    <button id="clearLogsBtn" class="secondary" style="width:100%;margin-top:10px">清空记录</button>
+  </section>
+  <section class="card">
+    <h2>使用说明与隐私</h2>
+    <p class="notice">本工具只读取浏览器授权提供的真实位置，或管理你手动输入的目标坐标。它不会修改 iPhone 系统 GPS，也不会向微信或第三方小程序注入虚拟位置。地点收藏和测试记录保存在本机浏览器中；清除网站数据可能导致记录丢失。不要在公共设备上保存敏感地点。</p>
+  </section>
+</main>
+<footer>定位管理助手 · iPhone 网页版</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  let current = null, target = null, currentMarker = null, targetMarker = null, map = null;
+  const safeRead = (key, fallback) => { try { const v = JSON.parse(localStorage.getItem(key)); return Array.isArray(v) ? v : fallback; } catch { return fallback; } };
+  const safeWrite = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { alert('本机存储空间不可用，请检查 Safari 网站数据设置。'); return false; } };
+  const valid = (lat,lng) => Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+  const fmt = n => Number(n).toFixed(6);
+
+  function initMap(){
+    if (!window.L) { $('map').textContent = '地图组件加载失败。请检查网络后刷新页面。'; return; }
+    map = L.map('map').setView([3.139,101.6869], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© OpenStreetMap contributors' }).addTo(map);
+    map.on('click', e => setTarget(e.latlng.lat, e.latlng.lng, true));
+    setTimeout(() => map.invalidateSize(), 250);
+  }
+  function renderTarget(){
+    $('target').textContent = target ? `目标纬度：${fmt(target.lat)}\n目标经度：${fmt(target.lng)}` : '尚未选择目标地点。';
+    if(target){ $('lat').value = target.lat; $('lng').value = target.lng; }
+  }
+  function setTarget(lat,lng,move){
+    if(!valid(lat,lng)){ alert('坐标无效，请检查纬度和经度范围。'); return; }
+    target = {lat,lng};
+    if(targetMarker) map?.removeLayer(targetMarker);
+    if(map){ targetMarker = L.marker([lat,lng]).addTo(map).bindPopup('目标地点'); if(move) map.setView([lat,lng],16); }
+    renderTarget(); calculate();
+  }
+  function getGPS(){
+    if(!('geolocation' in navigator)){ $('current').textContent='此浏览器不支持定位功能。'; return; }
+    $('current').textContent='正在请求手机定位权限…'; $('gpsBtn').disabled = true;
+    navigator.geolocation.getCurrentPosition(pos => {
+      current = {lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy};
+      $('current').textContent = `纬度：${fmt(current.lat)}\n经度：${fmt(current.lng)}\n定位精度：约 ${Math.round(current.accuracy)} 米`;
+      if(currentMarker) map?.removeLayer(currentMarker);
+      if(map){ currentMarker=L.marker([current.lat,current.lng]).addTo(map).bindPopup('手机真实位置'); map.setView([current.lat,current.lng],16); }
+      addLog('获取真实 GPS 位置'); calculate(); $('gpsBtn').disabled=false;
+    }, err => {
+      const messages={1:'你拒绝了定位权限，请在 iPhone 设置中允许 Safari 使用位置。',2:'暂时无法确定位置，请检查定位服务和网络。',3:'定位请求超时，请重试。'};
+      $('current').textContent=messages[err.code]||('定位失败：'+err.message); $('gpsBtn').disabled=false;
+    }, {enableHighAccuracy:true,timeout:20000,maximumAge:0});
+  }
+  function applyManual(){
+    const latText=$('lat').value.trim(), lngText=$('lng').value.trim();
+    if(!latText || !lngText){ alert('请填写完整的纬度和经度。'); return; }
+    const lat=Number(latText), lng=Number(lngText);
+    if(!valid(lat,lng)){ alert('坐标超出有效范围。'); return; }
+    setTarget(lat,lng,true); addLog('手动设置目标坐标');
+  }
+  function calculate(){
+    if(!current || !target){ $('distance').textContent='请先获取真实位置并选择目标地点。'; return; }
+    const rad=x=>x*Math.PI/180, R=6371000, dLat=rad(target.lat-current.lat), dLng=rad(target.lng-current.lng);
+    const a=Math.sin(dLat/2)**2+Math.cos(rad(current.lat))*Math.cos(rad(target.lat))*Math.sin(dLng/2)**2;
+    const d=2*R*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+    $('distance').textContent='两地直线距离：'+(d>=1000?(d/1000).toFixed(3)+' 公里':d.toFixed(1)+' 米');
+  }
+  function renderSaved(){
+    const box=$('saved'), list=safeRead('places',[]); box.replaceChildren();
+    if(!list.length){box.textContent='暂无保存的地点。';box.className='muted';return;} box.className='';
+    list.forEach((p,i)=>{
+      const row=document.createElement('div'); row.className='row';
+      const main=document.createElement('div'); main.className='row-main';
+      const name=document.createElement('div'); name.className='row-title'; name.textContent=p.name;
+      const coords=document.createElement('div'); coords.className='row-sub'; coords.textContent=`${fmt(p.lat)}, ${fmt(p.lng)}`; main.append(name,coords);
+      const actions=document.createElement('div'); actions.className='row-actions';
+      const choose=document.createElement('button'); choose.className='secondary'; choose.textContent='选择'; choose.addEventListener('click',()=>{setTarget(p.lat,p.lng,true);addLog('选择已保存地点：'+p.name);});
+      const del=document.createElement('button'); del.className='danger'; del.textContent='删除'; del.addEventListener('click',()=>{if(confirm(`删除“${p.name}”吗？`)){const a=safeRead('places',[]);a.splice(i,1);safeWrite('places',a);renderSaved();}});
+      actions.append(choose,del); row.append(main,actions); box.append(row);
+    });
+  }
+  function savePlace(){
+    if(!target){alert('请先在地图上选择目标地点，或输入坐标。');return;}
+    const name=$('placeName').value.trim(); if(!name){alert('请填写地点名称。');return;}
+    const list=safeRead('places',[]); list.push({name,lat:target.lat,lng:target.lng});
+    if(safeWrite('places',list)){ $('placeName').value=''; renderSaved(); addLog('保存地点：'+name); }
+  }
+  function addLog(message){const logs=safeRead('logs',[]);logs.unshift({message,time:new Date().toLocaleString()});safeWrite('logs',logs.slice(0,30));renderLogs();}
+  function renderLogs(){const box=$('logs'),logs=safeRead('logs',[]);box.replaceChildren();if(!logs.length){box.textContent='暂无记录';box.className='muted';return;}box.className='';logs.forEach(item=>{const row=document.createElement('div');row.className='row';row.textContent=`${item.time} · ${item.message}`;box.append(row);});}
+  $('gpsBtn').addEventListener('click',getGPS); $('applyBtn').addEventListener('click',applyManual); $('distanceBtn').addEventListener('click',calculate); $('saveBtn').addEventListener('click',savePlace);
+  $('clearLogsBtn').addEventListener('click',()=>{if(confirm('确定清空所有定位测试记录吗？')){localStorage.removeItem('logs');renderLogs();}});
+  initMap(); renderSaved(); renderLogs();
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
